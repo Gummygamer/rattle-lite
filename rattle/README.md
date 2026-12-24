@@ -14,6 +14,22 @@ echo hello | bazel run --config=lite //tests/programs/cat
 bazel test --config=lite //compiler:proved //compiler:verdicts
 ```
 
+### Resuming an interrupted Lite bootstrap
+
+Start from a clean Git checkout. Run `./bootstrap-lite.sh` again after an
+interruption. Keep the checkout and its ignored `build/` directory in place.
+Cargo reuses its artifacts, stage 1 reuses saved AnTT evaluations, and
+completed compiler stages are reused. Assembly can repeat. An interrupted
+stage 2–5 starts again from the beginning of that stage. The final byte
+comparison still runs. Only resume your own trusted build directory.
+
+A changed revision or dirty checkout blocks recovery. Restore the original
+sources or explicitly discard the checkpoint with `./bootstrap-lite.sh --fresh`.
+The regular bootstrap and builds given an existing compiler start over.
+Automatic login recovery requires a user service invoking
+`bootstrap/resume-login.sh` on a Linux system with cgroup v2 memory accounting
+and GNU time. Run `bootstrap/check-resume.sh` to test recovery with mock stages.
+
 The bootstrap uses one Cargo job, one stage-one checker job and one crate
 step at a time. The temporary AnTT executable uses the upstream fast rebuild
 settings (no fat LTO, 16 codegen units). The embedded prover keeps its

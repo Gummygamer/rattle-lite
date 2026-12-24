@@ -20,7 +20,38 @@ given=${1:+$(realpath "$1")}
 cd "$(dirname "$0")"
 source bootstrap/steps.sh
 
-rm -rf build/stage{1..5}
+mkdir -p build
+exec 9>build/bootstrap.lock
+flock -n 9 || { echo "Bootstrap already running" >&2; exit 1; }
+checkpoint=build/lite.pending
+resume=false
+revision=
+if [[ -f $checkpoint ]]; then
+  # Old builds started before locking was added. Never adopt one while live.
+  read -r saved boot pid < "$checkpoint"
+  if [[ $boot == "$(cat /proc/sys/kernel/random/boot_id)" && -e /proc/$pid ]]; then
+    echo "Original bootstrap still running" >&2
+    exit 1
+  fi
+fi
+if [[ ${RATTLE_LITE_JOBS:-} == 1 && -z $given ]]; then
+  revision=$(git rev-parse HEAD)
+  if [[ -f $checkpoint && ${RATTLE_FRESH:-} != 1 ]]; then
+    if [[ $saved != "$revision" || -n $(git status --porcelain --untracked-files=normal) ]]; then
+      echo "Sources changed. Restore the saved checkout or use ./bootstrap-lite.sh --fresh." >&2
+      exit 1
+    fi
+    resume=true
+  fi
+fi
+if ! $resume; then
+  rm -f "$checkpoint"
+  rm -rf build/stage{1..5}
+  if [[ -n ${revision:-} && -z $(git status --porcelain --untracked-files=normal) ]]; then
+    echo "$revision - -" > "$checkpoint.tmp"
+    mv "$checkpoint.tmp" "$checkpoint"
+  fi
+fi
 [ "$given" ] || rm -f build/rattle
 mkdir -p build/stage{1..5}
 
@@ -38,29 +69,44 @@ generate_sources
 bootstrap/mounts/generate.sh
 
 echo "Stage 1"
-if [ "$given" ]; then
+if $resume && [[ -x build/stage1/bootstrap ]]; then
+  echo "Reusing stage 1"
+elif [ "$given" ]; then
   compile "$given" build/stage1 compiler/cli/bootstrap
   link "$given" build/stage1 bootstrap
 else
+  resume=false
   compile_with_antt build/stage1/bootstrap
 fi
 
-echo "Stage 2"
-compile_with_prover build/stage1/bootstrap build/stage2
-build_image
-link build/stage1/bootstrap build/stage2 rattle --image $image
-
-echo "Stage 3"
-optimize build/stage2/rattle build/stage3
-link build/stage2/rattle build/stage3 rattle --image $image
-
-for stage in 4 5; do
+# A link publishes its executable by rename only after all prior steps succeed.
+# Rebuild the first incomplete stage and all its successors.
+for stage in 2 3 4 5; do
   echo "Stage $stage"
-  optimize build/stage$((stage - 1))/rattle build/stage$stage -O3 --profile compiler/cli/rattle/profile.txt
-  link build/stage$((stage - 1))/rattle build/stage$stage rattle --image $image
+  folder=build/stage$stage
+  if $resume && [[ -x $folder/rattle && -f $image ]]; then
+    echo "Reusing stage $stage"
+    continue
+  fi
+  resume=false
+  rm -rf "$folder"
+  mkdir -p "$folder"
+  previous=build/stage$((stage - 1))/rattle
+  if (( stage == 2 )); then
+    previous=build/stage1/bootstrap
+    compile_with_prover "$previous" "$folder"
+    build_image
+  elif (( stage == 3 )); then
+    optimize "$previous" "$folder"
+  else
+    optimize "$previous" "$folder" -O3 --profile compiler/cli/rattle/profile.txt
+  fi
+  link "$previous" "$folder" rattle --image "$image"
 done
 
 diff --recursive --brief build/stage4 build/stage5
-install build/stage5/rattle build/rattle
+install build/stage5/rattle build/rattle.tmp
+mv -T build/rattle.tmp build/rattle
+rm -f "$checkpoint"
 echo "Stages 4 and 5 are equal. The compiler is build/rattle, and no theorem covers it."
 sha256sum build/rattle
