@@ -21,7 +21,9 @@ esac
 mode=${1:?Expected prepare, bazel or compiler arguments}
 # An explicit local symlink opts this checkout into sharing a trusted build.
 build=$root/build
-if [[ -L $root/build/lazy-source ]]; then
+if [[ -x $build/rattle ]]; then
+  : # A complete local compiler already includes the prover.
+elif [[ -L $root/build/lazy-source ]]; then
   build=$(realpath -e "$root/build/lazy-source")
   if [[ ! -x $build/rattle && ( $target == 5 || ! -x $build/stage$target/rattle ) ]]; then
     [[ -e $build/lite.pending ]] || { echo "No shared bootstrap in progress" >&2; exit 1; }
@@ -67,14 +69,18 @@ case "$mode" in
     shift
     cd "$root"
     # Bazel needs an input within this workspace. Publish a complete copy atomically.
-    temp=$(mktemp build/lazy-compiler.XXXXXX)
-    trap 'rm -f "$temp"' EXIT
-    install "$compiler" "$temp"
-    mv -T "$temp" "build/lazy-$target"
+    label=//:bootstrapped
+    if [[ $compiler != "$root/build/rattle" ]]; then
+      label=//:lazy-$target
+      temp=$(mktemp build/lazy-compiler.XXXXXX)
+      trap 'rm -f "$temp"' EXIT
+      install "$compiler" "$temp"
+      mv -T "$temp" "build/lazy-$target"
+    fi
     source bootstrap/resources.sh
     lazy_resources
     bazel_bin=bazel
     if [[ -x build/tools/bazel ]]; then bazel_bin=$PWD/build/tools/bazel; fi
-    exec "$bazel_bin" "$command" --config=lite --jobs="$JOBS" --local_resources="cpu=$JOBS" --define="rattle_workers=$JOBS" "--//bazel:rattle=//:lazy-$target" "$@" ;;
+    exec "$bazel_bin" "$command" --config=lite --jobs="$JOBS" --local_resources="cpu=$JOBS" --define="rattle_workers=$JOBS" "--//bazel:rattle=$label" "$@" ;;
   *) exec "$compiler" "$@" ;;
 esac

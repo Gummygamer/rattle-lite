@@ -6,9 +6,10 @@ cd "$(dirname "$0")/.."
 [[ $# == 1 && ( $1 == --plan || $1 == --prepare || $1 =~ ^//[a-zA-Z0-9_./-]+(:[a-zA-Z0-9_.-]+)?$ ) ]] ||
   { echo "Usage: ./rattle-lazy verify --plan|--prepare|//package:target" >&2; exit 2; }
 request=$1
-source bootstrap/steps.sh
 source bootstrap/resources.sh
 lazy_resources
+prepare_source_prover() {
+source bootstrap/steps.sh
 mkdir -p build
 exec 8>build/prover.lock
 flock -n 8 || { echo "Another proof bootstrap is active" >&2; exit 1; }
@@ -74,13 +75,19 @@ if [[ ! -x build/lazy-prover || ! -f $dir/linked || $(cat "$dir/linked") != "$im
   mv -T build/lazy-prover.tmp build/lazy-prover
   echo "$image_key" > "$dir/linked"
 fi
+}
+label=//:bootstrapped
+if [[ ! -x build/rattle || $request == --plan ]]; then
+  label=//:lazy-prover
+  prepare_source_prover
+fi
 if [[ $request == --prepare ]]; then exit 0; fi
 bazel_bin=bazel
 if [[ -x build/tools/bazel ]]; then bazel_bin=$PWD/build/tools/bazel; fi
 events=$(mktemp build/proof-events.XXXXXXXX)
 trap 'rm -f "$events"' EXIT
 "$bazel_bin" build --config=lite --jobs="$JOBS" --local_resources="cpu=$JOBS" --define="rattle_workers=$JOBS" \
-  --define=lazy_verify=1 --//bazel:rattle=//:lazy-prover --output_groups=lazy_proof \
+  --define=lazy_verify=1 "--//bazel:rattle=$label" --output_groups=lazy_proof \
   --build_event_json_file="$events" "$request"
 python3 - "$events" <<'PY'
 import json,sys

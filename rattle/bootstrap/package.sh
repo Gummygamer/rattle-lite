@@ -3,14 +3,26 @@
 # Run from the checkout. The service passes the pinned source and compiler commits.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
+community=false
+if [[ ${1:-} == --community ]]; then
+  community=true
+  name=rattle-lite-linux-x86_64-community
+  source_rev=$(git rev-parse HEAD)
+  compiler_rev=3237c1496bb7566637d2bacf51c67d8c984d4e56
+else
 name=rattle-lite-linux-x86_64-stage2
 source_rev=$(git rev-parse "${1:-HEAD}^{commit}")
 compiler_rev=${2:-$(git -C "$(realpath live-bootstrap)/.." rev-parse HEAD)}
+fi
 destination=$HOME/Downloads
 mkdir -p "$destination"
 work=$(mktemp -d "$destination/.rattle-package.XXXXXXXX")
 trap 'rm -rf "$work"' EXIT
-if [[ ${3:-} == --test ]]; then
+if $community; then
+  compiler=rattle/build/community-rattle
+  echo "f33002fbf311d44a0c1d4df229dbcbed5bdb06e401a992fb12f615fdc35747e0  $compiler" | sha256sum -c -
+  echo "b0a3ca8cc02c5050f6f4cde44fdf06839f2ff4f4ab9d946fd779bab5e988b8cc  rattle/build/community.tar.xz" | sha256sum -c -
+elif [[ ${3:-} == --test ]]; then
   destination=$work
   compiler=$work/test-driver
   printf '#!/bin/sh\necho "usage: rattle STEP test fixture"\n' >"$compiler"
@@ -63,6 +75,21 @@ It has not undergone the stage 4/5 reproducibility comparison. The bootstrap
 compiler itself has no correctness theorem. See rattle/docs/THREAT_MODEL.md.
 DOC
 printf 'Rattle Lite source %s\nCompiler checkout %s\nStage 2\n' "$source_rev" "$compiler_rev" >"$root/VERSION"
+if $community; then
+  mkdir -p "$root/rattle/build/tools" "$root/notices/community"
+  ln -s ../../../bin/bazel "$root/rattle/build/tools/bazel"
+  install "$(rattle/rattle-lazy parse --prepare)" "$root/bin/rattle-parse"
+  tar -xJf rattle/build/community.tar.xz --strip-components=1 --exclude='*/rattle' -C "$root/notices/community"
+  sed -i '/^command=/,$d' "$root/bin/rattle-bazel"
+  echo 'exec ./rattle-lazy bazel "$@"' >>"$root/bin/rattle-bazel"
+  sed -i '/^This is a research preview/,$d' "$root/START-HERE.md"
+  cat >>"$root/START-HERE.md" <<'END'
+Run ./bin/rattle-parse < file.rt for standalone syntax checking (exit 0 on success).
+This research preview uses the unofficial Kulikov2001 binary for 3237c14.
+Use only trusted input. See notices/community/README.md for provenance.
+END
+  printf 'Rattle Lite source %s\nUnofficial compiler %s\n' "$source_rev" "$compiler_rev" >"$root/VERSION"
+fi
 (
   cd "$root"
   ./bin/rattle --help >"$work/help" 2>&1

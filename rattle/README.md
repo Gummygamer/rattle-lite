@@ -4,6 +4,27 @@ This folder contains the Rattle language: its compiler, program logic, standard 
 
 ## Rattle Lite
 
+### Prebuilt compiler
+
+On Linux x86-64 with AVX2, run these commands from this directory.
+
+```sh
+./bootstrap/install-community.sh
+./rattle-lazy prepare
+./rattle-lazy bazel build //tests/prover/claims/never_panics
+./rattle-lazy parse bootstrap/parser/src/main.rt
+```
+
+The installer checks the archive and executable SHA-256 hashes for the
+[unofficial build](https://github.com/Kulikov2001/rattle/releases/tag/unofficial-build-3237c14).
+This requires trusting a third-party binary. With an executable at `build/rattle`,
+ordinary builds and verification skip source bootstrap. The Lite Bazel wrapper
+selects concurrency from available memory and CPUs on each invocation.
+The standalone syntax parser has a separate cache and may require a first build.
+Use Bazel on PATH or install it at `build/tools/bazel`.
+
+### Source alternative
+
 This fork adds an opt-in low-concurrency build for x86-64 Linux. With the
 [upstream prerequisites](#building-from-source) installed, run from this directory:
 
@@ -17,7 +38,7 @@ bazel test --config=lite //compiler:proved //compiler:verdicts
 ### Build on demand
 
 Run from the Rattle subdirectory. Use a clean Git checkout for local bootstrap.
-The first request builds through the earliest compiler that includes the
+Without a local compiler, the first request builds through the earliest compiler that includes the
 prover (stage 2). That compiler is slow. Stage 3 improves speed. Only the
 full option checks the two optimized builds for byte equality.
 
