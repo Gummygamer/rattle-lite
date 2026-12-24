@@ -32,5 +32,5 @@ filegroup(
         tags = ["manual"],
         visibility = ["//visibility:public"],
     )
-    for stage in [2, 3, 5]
+    for stage in [2, 3, 5, "prover"]
 ]

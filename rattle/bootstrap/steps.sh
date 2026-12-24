@@ -136,6 +136,11 @@ compile_with_antt() {
     echo "$(name "$crate") $PWD/$(root "$crate")" $(for dependency in $(dependencies "$crate"); do name "$dependency"; done)
   done > "$1.crates"
 
+  if [[ -n ${RATTLE_STAGE1_CRATE:-} ]]; then
+    # Keep the original prefix so that item IDs match an eventual full build.
+    awk -v want="$RATTLE_STAGE1_CRATE" '{print} $1==want{found=1;exit} END{exit !found}' "$1.crates" > "$1.prefix"
+    mv "$1.prefix" "$1.crates"
+  fi
   fit=$(awk '/^MemAvailable/ { print ($2 < 4.3e6 ? 1 : int($2 / 4.3e6)) }' /proc/meminfo)
   JOBS=${JOBS:-$((fit < $(nproc) ? fit : $(nproc)))} WORK=$PWD/$1.work SKIPPED=$PWD/bootstrap/skipped UNCOMPILED=$PWD/bootstrap/uncompiled \
     reference/stage0/stage0.sh --unproved "$1.crates" "$1"
@@ -243,9 +248,10 @@ lay_out_image() {
 # From stage 2 on they share one image. So that everyone's is the same, it gets none of the caller's
 # variables. Cargo still reads its configuration files.
 build_image() {
+  local from=${1:-build/stage2}
   lay_out_image
-  require_plain_files build/stage2/{antt.shims,rattle.imports}
-  cp build/stage2/{antt.shims,rattle.imports} $workspace
+  require_plain_files "$from"/{antt.shims,rattle.imports}
+  cp "$from"/{antt.shims,rattle.imports} $workspace
   env -i -C ../antt PATH="$PATH" HOME="$HOME" ${CARGO_HOME:+"CARGO_HOME=$CARGO_HOME"} ${RUSTUP_HOME:+"RUSTUP_HOME=$RUSTUP_HOME"} \
     RUSTFLAGS="$RUSTFLAGS" RUSTC_WRAPPER="$RUSTC_WRAPPER" \
     cargo rustc ${RATTLE_LITE_JOBS:+--jobs "$RATTLE_LITE_JOBS"} --release --offline --target $musl --target-dir "$CARGO_TARGET_DIR" \

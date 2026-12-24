@@ -165,6 +165,12 @@ translate() {
 }
 export -f step translate
 
+# An expanded prefix changes the end of the table. Crate boundaries
+# are batch boundaries, so already completed batches remain valid.
+if [[ -e prefix-size || -n ${RATTLE_STAGE1_CRATE:-} ]]; then
+  rm -f Ends
+  wc -l < "$manifest" > prefix-size
+fi
 echo "batch_ends ${SOURCE_BYTES:-6000} Every" | evaluate Ends 'List ℕ' Every
 cuts=(0 $(grep -oE '[0-9]+' Ends))
 echo "MIR: $((${#cuts[@]} - 1)) batches" >&2
@@ -183,8 +189,15 @@ done < "$manifest"
 
 for ((i = 1; i < ${#cuts[@]}; i++)); do
   name=${starts[${cuts[i - 1]}]:-$name}
+  if [[ -n ${RATTLE_STAGE1_CRATE:-} && $name != "$RATTLE_STAGE1_CRATE" ]]; then continue; fi
   echo "${cuts[i - 1]} ${cuts[i]} $name"
 done | each translate
+
+if [[ -n ${RATTLE_STAGE1_CRATE:-} ]]; then
+  touch "translated.$RATTLE_STAGE1_CRATE"
+  echo "Saved stage 1 MIR for $RATTLE_STAGE1_CRATE. Assembly deferred." >&2
+  exit 0
+fi
 
 # Each line has a skipped item's id, its path and the reason.
 { grep -ho 'skipped = [^[][^;]*' src/Mir*.antt || [ $? = 1 ]; } | sed -E 's/\(([0-9]+),/\n\1/g' | awk '

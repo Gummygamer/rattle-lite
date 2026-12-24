@@ -20,7 +20,7 @@ else
   build_antt --config profile.release.lto=false --config profile.release.codegen-units=16
   ANTT=$PWD/build/cargo/release/antt
 fi
-unset DIRECT_CORE
+unset DIRECT_CORE RATTLE_STAGE1_CRATE
 shared=$PWD/build/lazy-source
 if [[ -s $shared/stage1/bootstrap.work/src/Crate_core.antt && -f $shared/lite.pending ]]; then
   read -r revision _ < "$shared/lite.pending"

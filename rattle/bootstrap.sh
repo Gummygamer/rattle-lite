@@ -17,7 +17,7 @@
 set -euo pipefail
 
 target=${RATTLE_LITE_TARGET:-5}
-case "$target" in 2|3|5) ;; *) exit 2 ;; esac
+case "$target" in 1|2|3|5) ;; *) exit 2 ;; esac
 given=${1:+$(realpath "$1")}
 cd "$(dirname "$0")"
 source bootstrap/steps.sh
@@ -55,6 +55,13 @@ if [[ ${RATTLE_LAZY:-} == 1 ]]; then
   if [[ -x build/rattle && -f build/lite.complete && $(cat build/lite.complete) == "$revision" ]]; then
     exit 0
   fi
+  if $resume && [[ -n ${RATTLE_STAGE1_CRATE:-} && -f build/stage1/bootstrap.work/translated.$RATTLE_STAGE1_CRATE ]]; then
+    echo "Reusing stage 1 MIR for $RATTLE_STAGE1_CRATE"
+    exit 0
+  fi
+  if $resume && [[ $target == 1 && -x build/stage1/bootstrap ]]; then
+    exit 0
+  fi
   if $resume && [[ $target != 5 && -x build/stage$target/rattle ]]; then
     exit 0
   fi
@@ -69,6 +76,11 @@ if ! $resume; then
 fi
 # A deliberate stage boundary is not an interrupted full build.
 rm -f build/lite.deferred
+if [[ -n ${RATTLE_STAGE1_CRATE:-} ]]; then
+  echo "$RATTLE_STAGE1_CRATE" >build/lite.request
+else
+  rm -f build/lite.request
+fi
 [ "$given" ] || rm -f build/rattle
 mkdir -p build/stage{1..5}
 

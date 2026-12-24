@@ -52,6 +52,43 @@ the [reference frontend](reference/README.md) skips contracts, borrows and
 other checks. The executable has no program safety guarantee. Even a small
 example can take minutes. Normal requests never fall back to this mode.
 
+### Stage 1 and proof-only requests
+
+```sh
+./rattle-lazy stage1 --plan
+./rattle-lazy stage1 core
+./rattle-lazy stage1 --finish
+./rattle-lazy verify --plan
+./rattle-lazy verify --prepare
+./rattle-lazy verify //tests/programs/cat
+```
+
+A stage 1 crate request names the prefix through that crate to preserve
+numeric IDs, translates the selected crate to MIR, and defers assembly.
+The local checkpoint keeps earlier translations for later requests. On a
+shared serial bootstrap with a prepared MIR schedule, a request can compute
+a future batch ahead of the main worker. This requires write access to the
+trusted build. It publishes completed evaluations without replacing existing
+ones. Only the original worker assembles the shared compiler. Its memory
+monitor excludes the separate prefetch process. A saved crate is not a
+runnable compiler. Finishing stage 1 still needs the complete compiler graph.
+
+The experimental proof command requires that stage 1 executable. With a shared
+build it returns status 3 while waiting for that prerequisite. Locally it can
+build stage 1. It generates a reduced CLI from upstream proof steps and builds
+its dependency closure, saving each crate’s interface, codegen interface and
+object under `build/prover-cache`. Input hashes include the compiler and
+dependency keys. Bazel caches the target’s proof actions separately. Use
+only trusted caches. Keep the original compiler sources available.
+
+The proof target is a proved library or ordinary binary. A library requests
+its theorem and dependencies. A binary requests a verdict with `--mir`,
+including the program checks, without executable generation. Foreign images
+and inline assembly are unsupported. This path has passed Bazel analysis and
+simulated cache tests. Building the reduced CLI and checking a real target
+still require validation on a finished stage 1. No direct-mode executable
+inherits a proof from this separate path.
+
 ### Resuming an interrupted Lite bootstrap
 
 Start from a clean Git checkout. Run `./bootstrap-lite.sh` again after an

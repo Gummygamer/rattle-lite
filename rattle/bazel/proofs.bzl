@@ -287,11 +287,11 @@ def prove_crate(ctx, interfaces, codegen_interfaces, is_shared):
         theorems = depset([linked], transitive = [dep.theorems for dep in deps], order = "postorder"),
     )
 
-def prove_and_compile(ctx, proof, options, bodies, other_inputs = [], other_outputs = []):
+def prove_and_compile(ctx, proof, options, bodies, other_inputs = [], other_outputs = [], extension = None):
     """Checks `main`'s contract of the whole program, and compiles the proved MIR. `bodies` only guide the optimizer. Returns the executable's File."""
     theorems = proof.theorems.to_list()
     hints = [word for file in bodies for word in ["--bodies", file.path]]
-    return _run_step(ctx, "verdict", options + _processor(ctx) + hints + [file.path for file in theorems], bodies + theorems + other_inputs, other_outputs)
+    return _run_step(ctx, "verdict", options + _processor(ctx) + hints + [file.path for file in theorems], bodies + theorems + other_inputs, other_outputs, extension)
 
 PROOF_ATTRIBUTES = CHECKED_ATTRIBUTES | {
     "axioms": attr.string_list(doc = "The axioms that its specs and proofs may use: `Prim.Axiom.lem`, `Prim.Axiom.ac` or those of its logic's libraries. It needs all that its dependencies list."),

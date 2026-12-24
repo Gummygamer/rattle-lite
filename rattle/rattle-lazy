@@ -2,6 +2,8 @@
 # SPDX-License-Identifier: Apache-2.0
 set -euo pipefail
 root=$(cd "$(dirname "$0")" && pwd)
+if [[ ${1:-} == verify ]]; then shift; exec "$root/bootstrap/verify.sh" "$@"; fi
+if [[ ${1:-} == stage1 ]]; then shift; exec "$root/bootstrap/stage1.sh" "$@"; fi
 target=2
 if [[ ${1:-} == --unproved ]]; then shift; exec "$root/bootstrap/direct.sh" "$@"; fi
 case ${1:-} in
@@ -9,6 +11,8 @@ case ${1:-} in
   --full) target=5; shift ;;
   --help|'')
     echo "Usage: ./rattle-lazy [--dev|--full] (prepare | bazel COMMAND [ARGS...] | COMPILER_ARGS...)"
+    echo "       ./rattle-lazy stage1 --plan|CRATE|--finish"
+    echo "       ./rattle-lazy verify [--plan | --prepare | //package:target]"
     echo "       ./rattle-lazy --unproved INPUT.rt NEW_OUTPUT (core only, no program proofs)"
     exit 0 ;;
 esac
