@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 set -euo pipefail
 cd "$(dirname "$0")/.."
-[[ -f build/lite.pending && ! -x build/rattle ]] || exit 0
+[[ -f build/lite.pending && ! -e build/lite.deferred && ! -x build/rattle ]] || exit 0
 read -r revision boot pid < build/lite.pending
 if [[ $boot == "$(cat /proc/sys/kernel/random/boot_id)" && -e /proc/$pid ]]; then exit 0; fi
 cg=/sys/fs/cgroup$(cut -d: -f3 /proc/self/cgroup)

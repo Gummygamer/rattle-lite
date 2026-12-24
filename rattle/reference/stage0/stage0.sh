@@ -90,8 +90,16 @@ pieces() {
 }
 
 # Syntax, in batches of a crate's files.
+# The optional trusted core is the first crate in both builds. Keep its
+# numeric IDs, and reuse only MIR batches with the exact same bounds.
+if [[ -n ${DIRECT_CORE:-} ]]; then
+  cp "$DIRECT_CORE/Crate_core" Crate_core
+  cp "$DIRECT_CORE/src/Crate_core.antt" src/
+  echo 'pub mod Crate_core' >> src/Lib.antt
+fi
 mkdir -p pieces
 while read -r name root _ || [ "$name" ]; do
+  if [[ $name == core && -n ${DIRECT_CORE:-} ]]; then continue; fi
   batch=100 size=0
   : > "Syntax${batch}_$name.list"
   pieces "$name" "$root" | while read -r piece module; do
@@ -118,6 +126,11 @@ effort="(record { search_depth = ${SEARCH_DEPTH:-DEFAULT_SEARCH_DEPTH};
 every='(λ _. no_item)' items="(no_items $limits $effort)" crates=()
 while read -r name root dependencies || [ "$name" ]; do
   echo "names: $name" >&2
+  if [[ $name == core && -n ${DIRECT_CORE:-} ]]; then
+    crates+=(Crate_core)
+    every="(then_named $every Crate_core)" items="(items_of $every Crate_core)"
+    continue
+  fi
   syntax=$(ls Syntax???_"$name".list | sed 's/\.list$//') parts=
   crate="$items (record { name = text \"$name\"; dependencies = $(texts $dependencies); files = [] })
     (files_of ($(list $syntax)))"
@@ -144,6 +157,10 @@ echo "$items" | define Every Items "${crates[@]}"
 
 # MIR, in batches of items.
 translate() {
+  if [[ $3 == core && -n ${DIRECT_CORE:-} && -s $DIRECT_CORE/Mir$1 ]] &&
+     grep -Fxq "value = translate_batch Seen_core $1 $2" "$DIRECT_CORE/src/StepMir$1.antt"; then
+    cp "$DIRECT_CORE/Mir$1" "Mir$1"
+  fi
   echo "translate_batch Seen_$3 $1 $2" | step "Mir$1" Translated "Seen_$3"
 }
 export -f step translate

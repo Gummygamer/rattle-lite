@@ -1,0 +1,52 @@
+#!/bin/bash
+# SPDX-License-Identifier: Apache-2.0
+set -euo pipefail
+root=$(cd "$(dirname "$0")" && pwd)
+target=2
+if [[ ${1:-} == --unproved ]]; then shift; exec "$root/bootstrap/direct.sh" "$@"; fi
+case ${1:-} in
+  --dev) target=3; shift ;;
+  --full) target=5; shift ;;
+  --help|'')
+    echo "Usage: ./rattle-lazy [--dev|--full] (prepare | bazel COMMAND [ARGS...] | COMPILER_ARGS...)"
+    echo "       ./rattle-lazy --unproved INPUT.rt NEW_OUTPUT (core only, no program proofs)"
+    exit 0 ;;
+esac
+mode=${1:?Expected prepare, bazel or compiler arguments}
+# An explicit local symlink opts this checkout into sharing a trusted build.
+build=$root/build
+if [[ -L $root/build/lazy-source ]]; then
+  build=$(realpath -e "$root/build/lazy-source")
+  if [[ ! -x $build/rattle && ( $target == 5 || ! -x $build/stage$target/rattle ) ]]; then
+    [[ -e $build/lite.pending ]] || { echo "No shared bootstrap in progress" >&2; exit 1; }
+    echo "Waiting for the shared bootstrap to publish stage $target..." >&2
+    until [[ -x $build/rattle || ( $target != 5 && -x $build/stage$target/rattle ) ]]; do
+      [[ -d $build && -f $build/lite.pending ]] || { echo "Shared bootstrap stopped" >&2; exit 1; }
+      sleep 5
+    done
+  fi
+else
+  RATTLE_LAZY=1 RATTLE_LITE_TARGET=$target "$root/bootstrap-lite.sh" >&2
+fi
+compiler=$build/rattle
+if [[ ! -x $compiler && $target != 5 ]]; then compiler=$build/stage$target/rattle; fi
+[[ -x $compiler ]] || exit 1
+case "$mode" in
+  prepare) echo "$compiler" ;;
+  bazel)
+    shift
+    command=${1:?Expected a Bazel command}
+    shift
+    cd "$root"
+    # Bazel needs an input within this workspace. Publish a complete copy atomically.
+    temp=$(mktemp build/lazy-compiler.XXXXXX)
+    trap 'rm -f "$temp"' EXIT
+    install "$compiler" "$temp"
+    mv -T "$temp" "build/lazy-$target"
+    source bootstrap/resources.sh
+    lazy_resources
+    bazel_bin=bazel
+    if [[ -x build/tools/bazel ]]; then bazel_bin=$PWD/build/tools/bazel; fi
+    exec "$bazel_bin" "$command" --config=lite --jobs="$JOBS" --local_resources="cpu=$JOBS" --define="rattle_workers=$JOBS" "--//bazel:rattle=//:lazy-$target" "$@" ;;
+  *) exec "$compiler" "$@" ;;
+esac

@@ -4,10 +4,11 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
-cp bootstrap{,-lite}.sh "$tmp/"
+cp rattle-lazy bootstrap{,-lite}.sh "$tmp/"
 cd "$tmp"
 git init -q
 mkdir -p bootstrap/mounts
+cp "$OLDPWD/bootstrap/resources.sh" bootstrap/
 ln -s /bin/true bootstrap/mounts/generate.sh
 echo /build/ > .gitignore
 cat > bootstrap/steps.sh <<'STEPS'
@@ -43,4 +44,25 @@ expect 22
 expect 0
 test "$(wc -l < build/trace)" = 1
 test -x build/rattle
+test ! -e build/lite.deferred
 test ! -e build/lite.pending
+# Cold start to stage 2, cache hit, then two explicit upgrades.
+rm -rf build
+mkdir build
+touch build/interrupted
+./rattle-lazy prepare && exit 1
+test "$(./rattle-lazy prepare)" = "$tmp/build/stage2/rattle"
+test ! -e build/stage3/rattle
+test -f build/lite.deferred
+test ! -e build/rattle
+./rattle-lazy prepare
+./rattle-lazy --dev prepare
+test -x build/stage3/rattle
+test ! -e build/stage4/rattle
+./rattle-lazy --full prepare
+test -x build/rattle
+test ! -e build/lite.deferred
+test ! -e build/lite.pending
+test "$(wc -l < build/trace)" = 1
+./rattle-lazy prepare
+test "$(wc -l < build/trace)" = 1

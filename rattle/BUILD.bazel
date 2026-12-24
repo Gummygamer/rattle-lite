@@ -20,3 +20,17 @@ filegroup(
     ),
     visibility = ["//visibility:public"],
 )
+
+# Selected explicitly by rattle-lazy. Keep the normal compiler target intact.
+[
+    genrule(
+        name = "lazy-%s" % stage,
+        srcs = ["build/lazy-%s" % stage],
+        outs = ["rattle-lazy-%s" % stage],
+        cmd = "cp $< $@",
+        executable = True,
+        tags = ["manual"],
+        visibility = ["//visibility:public"],
+    )
+    for stage in [2, 3, 5]
+]

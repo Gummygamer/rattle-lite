@@ -16,9 +16,12 @@
 
 set -euo pipefail
 
+target=${RATTLE_LITE_TARGET:-5}
+case "$target" in 2|3|5) ;; *) exit 2 ;; esac
 given=${1:+$(realpath "$1")}
 cd "$(dirname "$0")"
 source bootstrap/steps.sh
+unset DIRECT_CORE
 
 mkdir -p build
 exec 9>build/bootstrap.lock
@@ -34,7 +37,7 @@ if [[ -f $checkpoint ]]; then
     exit 1
   fi
 fi
-if [[ ${RATTLE_LITE_JOBS:-} == 1 && -z $given ]]; then
+if [[ -n ${RATTLE_LITE_JOBS:-} && -z $given ]]; then
   revision=$(git rev-parse HEAD)
   if [[ -f $checkpoint && ${RATTLE_FRESH:-} != 1 ]]; then
     if [[ $saved != "$revision" || -n $(git status --porcelain --untracked-files=normal) ]]; then
@@ -44,14 +47,28 @@ if [[ ${RATTLE_LITE_JOBS:-} == 1 && -z $given ]]; then
     resume=true
   fi
 fi
+if [[ ${RATTLE_LAZY:-} == 1 ]]; then
+  if [[ -z $revision || -n $(git status --porcelain) ]]; then
+    echo "Lazy bootstrap requires a clean Git checkout." >&2
+    exit 1
+  fi
+  if [[ -x build/rattle && -f build/lite.complete && $(cat build/lite.complete) == "$revision" ]]; then
+    exit 0
+  fi
+  if $resume && [[ $target != 5 && -x build/stage$target/rattle ]]; then
+    exit 0
+  fi
+fi
 if ! $resume; then
-  rm -f "$checkpoint"
+  rm -f "$checkpoint" build/lite.complete
   rm -rf build/stage{1..5}
   if [[ -n ${revision:-} && -z $(git status --porcelain --untracked-files=normal) ]]; then
     echo "$revision - -" > "$checkpoint.tmp"
     mv "$checkpoint.tmp" "$checkpoint"
   fi
 fi
+# A deliberate stage boundary is not an interrupted full build.
+rm -f build/lite.deferred
 [ "$given" ] || rm -f build/rattle
 mkdir -p build/stage{1..5}
 
@@ -60,7 +77,7 @@ export ANTT_CACHE_DIR=$PWD/build/stage1/antt-cache
 
 echo "Stage 0"
 # With a compiler given, antt has little to do, so it isn't worth optimizing fully.
-if [[ -n $given || ${RATTLE_LITE_JOBS:-} == 1 ]]; then
+if [[ -n $given || -n ${RATTLE_LITE_JOBS:-} ]]; then
   build_antt --config profile.release.lto=false --config profile.release.codegen-units=16
 else
   build_antt
@@ -82,6 +99,11 @@ fi
 # A link publishes its executable by rename only after all prior steps succeed.
 # Rebuild the first incomplete stage and all its successors.
 for stage in 2 3 4 5; do
+  if (( stage > target )); then
+    touch build/lite.deferred
+    echo "Stage $target ready. Stages $stage through 5 deferred."
+    exit 0
+  fi
   echo "Stage $stage"
   folder=build/stage$stage
   if $resume && [[ -x $folder/rattle && -f $image ]]; then
@@ -107,6 +129,9 @@ done
 diff --recursive --brief build/stage4 build/stage5
 install build/stage5/rattle build/rattle.tmp
 mv -T build/rattle.tmp build/rattle
+if [[ -n $revision && -f $checkpoint ]]; then
+  echo "$revision" > build/lite.complete
+fi
 rm -f "$checkpoint"
 echo "Stages 4 and 5 are equal. The compiler is build/rattle, and no theorem covers it."
 sha256sum build/rattle

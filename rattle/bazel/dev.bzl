@@ -54,7 +54,7 @@ def dev_script(ctx, interfaces, codegen_interfaces):
 
     script = ctx.actions.declare_file(ctx.label.name)
     text = _SCRIPT.format(
-        threads = "2" if ctx.var.get("rattle_lite") == "1" else "$(nproc)",
+        threads = ctx.var.get("rattle_workers", "2") if ctx.var.get("rattle_lite") == "1" else "$(nproc)",
         common = _quoted(common),
         hashes = _quoted([logic.hashes.short_path]),
         name = crate_name(ctx),

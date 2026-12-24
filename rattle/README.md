@@ -14,6 +14,44 @@ echo hello | bazel run --config=lite //tests/programs/cat
 bazel test --config=lite //compiler:proved //compiler:verdicts
 ```
 
+### Build on demand
+
+Run from the Rattle subdirectory. Use a clean Git checkout for local bootstrap.
+The first request builds through the earliest compiler that includes the
+prover (stage 2). That compiler is slow. Stage 3 improves speed. Only the
+full option checks the two optimized builds for byte equality.
+
+```sh
+./rattle-lazy prepare                         # print the compiler path
+./rattle-lazy bazel build //tests/programs/cat
+./rattle-lazy --dev prepare                   # upgrade to stage 3
+./rattle-lazy --full prepare                  # complete all five stages
+```
+
+Unlike the one-job Lite bootstrap, lazy requests use CPU affinity, cgroup
+quotas and available memory to choose concurrency. They reserve 2 GiB
+and budget 4 GiB per job, with at least one job. This is a scheduling
+estimate, not a memory limit. Set `RATTLE_MAX_JOBS=1` to cap concurrency.
+The launcher also forwards compiler arguments. To share an existing trusted
+bootstrap, point `build/lazy-source` at its build directory. This waits for
+the requested stage in that directory, preferring the finished compiler.
+It never starts or cancels the other build. Direct mode can reuse the shared
+bootstrap’s named core and matching MIR batches while its checkpoint exists. Remove the symlink for local
+bootstrapping. A shared compiler must match your sources.
+
+For a core-only test with no program verification, bypass stages 1–5:
+
+```sh
+./rattle-lazy --unproved tests/prover/claims/never_panics/src/main.rt build/demo
+```
+
+This runs AnTT and the reference compiler on core and the input crate.
+Use a dedicated source directory containing only that crate, without spaces
+in the path. Choose a new output file. The backend proof is checked, but
+the [reference frontend](reference/README.md) skips contracts, borrows and
+other checks. The executable has no program safety guarantee. Even a small
+example can take minutes. Normal requests never fall back to this mode.
+
 ### Resuming an interrupted Lite bootstrap
 
 Start from a clean Git checkout. Run `./bootstrap-lite.sh` again after an

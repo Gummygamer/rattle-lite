@@ -96,12 +96,12 @@ list $listed | define Statics 'List ℕ'
 printf '%s\n' 'from Build.Whole use value as Whole' 'from RattleLanguage.Target use x86_64' 'from std.Path use refl, ◌≡◌' \
   'pub value : Whole.declarations.target ≡ x86_64' 'value = refl' > src/Target.antt
 grep -qx 'pub mod Target' src/Lib.antt || echo 'pub mod Target' >> src/Lib.antt
-"$ANTT" check --step-limit 400000000000 --memory-limit 256GiB src/Target.antt > target.log 2>&1 || { cat target.log >&2; exit 1; }
+"$ANTT" check ${RATTLE_LITE_JOBS:+-j "$RATTLE_LITE_JOBS"} --step-limit 400000000000 --memory-limit 256GiB src/Target.antt > target.log 2>&1 || { cat target.log >&2; exit 1; }
 
 # The theorem, for the modules that the pieces are computed from, in the same cache.
 cp "$here/Compiled.antt" src
 echo 'pub mod Compiled' >> src/Lib.antt
-"$ANTT" check --step-limit 400000000000 --memory-limit 256GiB src/Compiled.antt > proof.log 2>&1 || { cat proof.log >&2; exit 1; }
+"$ANTT" check ${RATTLE_LITE_JOBS:+-j "$RATTLE_LITE_JOBS"} --step-limit 400000000000 --memory-limit 256GiB src/Compiled.antt > proof.log 2>&1 || { cat proof.log >&2; exit 1; }
 
 # The executable. The backend's theorem is about these pieces, in order, if each has a value.
 piece() {

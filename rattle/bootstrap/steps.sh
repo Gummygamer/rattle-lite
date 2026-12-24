@@ -178,6 +178,18 @@ compile() {
       source_step "$1" "$2" "$crate" codegen-interface
       continue
     fi
+    if [[ -n ${RATTLE_LITE_JOBS:-} ]]; then
+      # Keep one slot for interfaces and the rest for outstanding objects.
+      if (( ${#jobs[@]} >= RATTLE_LITE_JOBS - 1 )); then
+        wait "${jobs[0]}"
+        jobs=("${jobs[@]:1}")
+      fi
+      source_step "$1" "$2" "$crate" "${4:-object}" &
+      jobs+=($!)
+      source_step "$1" "$2" "$crate" interface
+      source_step "$1" "$2" "$crate" codegen-interface
+      continue
+    fi
     source_step "$1" "$2" "$crate" "${4:-object}" &
     jobs+=($!)
     source_step "$1" "$2" "$crate" interface &
@@ -199,7 +211,7 @@ optimize() {
   local crate job jobs=()
   local workers
   workers=$(nproc)
-  if [[ ${RATTLE_LITE_JOBS:-} == 1 ]]; then workers=1; fi
+  workers=${RATTLE_LITE_JOBS:-$workers}
   compile "$1" "$2" compiler/cli/rattle bodies
 
   for crate in $(crates compiler/cli/rattle); do
