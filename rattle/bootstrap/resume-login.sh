@@ -8,6 +8,11 @@ if [[ $boot == "$(cat /proc/sys/kernel/random/boot_id)" && -e /proc/$pid ]]; the
 cg=/sys/fs/cgroup$(cut -d: -f3 /proc/self/cgroup)
 log=build/bootstrap.log
 echo "Resuming $(date -Is)" >> "$log"
+if [[ -s build/lite.target ]]; then
+  read -r RATTLE_LITE_TARGET <build/lite.target
+  case "$RATTLE_LITE_TARGET" in 1|2|3|5) ;; *) exit 2 ;; esac
+  export RATTLE_LAZY=1 RATTLE_LITE_TARGET
+fi
 if [[ -s build/lite.request ]]; then
   export RATTLE_LAZY=1 RATTLE_LITE_TARGET=1
   export RATTLE_STAGE1_CRATE=$(cat build/lite.request)

@@ -21,7 +21,7 @@ case "$target" in 1|2|3|5) ;; *) exit 2 ;; esac
 given=${1:+$(realpath "$1")}
 cd "$(dirname "$0")"
 source bootstrap/steps.sh
-unset DIRECT_CORE
+unset DIRECT_CORE PARSER_SLICE
 
 mkdir -p build
 exec 9>build/bootstrap.lock
@@ -75,6 +75,12 @@ if ! $resume; then
   fi
 fi
 # A deliberate stage boundary is not an interrupted full build.
+if [[ ${RATTLE_LAZY:-} == 1 ]]; then
+  echo "$target" > build/lite.target.tmp
+  mv build/lite.target.tmp build/lite.target
+else
+  rm -f build/lite.target
+fi
 rm -f build/lite.deferred
 if [[ -n ${RATTLE_STAGE1_CRATE:-} ]]; then
   echo "$RATTLE_STAGE1_CRATE" >build/lite.request

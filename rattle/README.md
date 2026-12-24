@@ -52,6 +52,36 @@ the [reference frontend](reference/README.md) skips contracts, borrows and
 other checks. The executable has no program safety guarantee. Even a small
 example can take minutes. Normal requests never fall back to this mode.
 
+### Use the parser before stage 1 finishes
+
+```sh
+./rattle-lazy parse --plan
+./rattle-lazy parse --prepare
+./rattle-lazy parse tests/prover/claims/never_panics/src/main.rt
+```
+
+The parser command links Rattle's own lexer and parser with a small driver.
+Its dependency graph contains 12 of the 76 stage 1 crates. It parses a
+single UTF-8 file, including the bodies of top-level functions. It does
+not follow module files or check nested method bodies, names, types, borrows
+or contracts. Exit status 0 indicates syntax acceptance, 1 a syntax error
+and 2 an input error. Use only trusted input. This parser was bootstrapped
+without program proofs.
+
+With a trusted shared build, preparation reads the original item IDs and
+translation intervals from the cache. It needs the named crates and the
+selected MIR batches, but never waits for the shared compiler to link.
+If the cache is incomplete, try again after the indicated batch is available.
+Without a shared build, preparation boots AnTT and translates only the
+parser dependency graph and driver. This cold path can still take substantial
+time and RAM. The executable stays under `build/parser/`. Run
+`bootstrap/check-parser.sh` for the parser smoke tests.
+
+The monitored bootstrap on this machine stops at stage 2. Requests for
+`--dev` and `--full` can raise its target through the matching systemd user
+service. The parser runs separately and its memory is excluded from the
+service's peak. A plain full bootstrap still runs the final byte comparison.
+
 ### Stage 1 and proof-only requests
 
 ```sh

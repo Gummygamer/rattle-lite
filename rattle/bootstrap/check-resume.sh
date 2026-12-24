@@ -51,6 +51,7 @@ rm -rf build
 mkdir build
 touch build/interrupted
 ./rattle-lazy prepare && exit 1
+test "$(cat build/lite.target)" = 2
 test "$(./rattle-lazy prepare)" = "$tmp/build/stage2/rattle"
 test ! -e build/stage3/rattle
 test -f build/lite.deferred
@@ -58,6 +59,7 @@ test ! -e build/rattle
 ./rattle-lazy prepare
 ./rattle-lazy --dev prepare
 test -x build/stage3/rattle
+test "$(cat build/lite.target)" = 3
 test ! -e build/stage4/rattle
 ./rattle-lazy --full prepare
 test -x build/rattle

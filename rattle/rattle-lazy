@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 set -euo pipefail
 root=$(cd "$(dirname "$0")" && pwd)
+if [[ ${1:-} == parse ]]; then shift; exec "$root/bootstrap/parser.sh" "$@"; fi
 if [[ ${1:-} == verify ]]; then shift; exec "$root/bootstrap/verify.sh" "$@"; fi
 if [[ ${1:-} == stage1 ]]; then shift; exec "$root/bootstrap/stage1.sh" "$@"; fi
 target=2
@@ -11,6 +12,7 @@ case ${1:-} in
   --full) target=5; shift ;;
   --help|'')
     echo "Usage: ./rattle-lazy [--dev|--full] (prepare | bazel COMMAND [ARGS...] | COMPILER_ARGS...)"
+    echo "       ./rattle-lazy parse FILE|--prepare|--plan"
     echo "       ./rattle-lazy stage1 --plan|CRATE|--finish"
     echo "       ./rattle-lazy verify [--plan | --prepare | //package:target]"
     echo "       ./rattle-lazy --unproved INPUT.rt NEW_OUTPUT (core only, no program proofs)"
@@ -23,9 +25,31 @@ if [[ -L $root/build/lazy-source ]]; then
   build=$(realpath -e "$root/build/lazy-source")
   if [[ ! -x $build/rattle && ( $target == 5 || ! -x $build/stage$target/rattle ) ]]; then
     [[ -e $build/lite.pending ]] || { echo "No shared bootstrap in progress" >&2; exit 1; }
+    managed=false
+    if [[ -f $build/lite.target ]] && command -v systemctl >/dev/null &&
+       [[ $(systemctl --user show rattle-lite-resume -p WorkingDirectory --value)/build == "$build" ]]; then
+      managed=true
+      # A running service has already read its target. After it finishes,
+      # start a new pass only if the requested stage is still missing.
+      (
+        flock 8
+        read -r selected < "$build/lite.target"
+        case $selected in 2|3|5) ;; *) exit 2 ;; esac
+        if (( target > selected )); then
+          echo "$target" > "$build/lite.target.tmp"
+          mv "$build/lite.target.tmp" "$build/lite.target"
+        fi
+      ) 8>"$build/target.lock"
+    fi
     echo "Waiting for the shared bootstrap to publish stage $target..." >&2
     until [[ -x $build/rattle || ( $target != 5 && -x $build/stage$target/rattle ) ]]; do
       [[ -d $build && -f $build/lite.pending ]] || { echo "Shared bootstrap stopped" >&2; exit 1; }
+      if $managed; then
+        case $(systemctl --user show rattle-lite-resume -p ActiveState --value) in
+          inactive) systemctl --user start rattle-lite-resume ;;
+          failed) echo "Shared bootstrap failed. See $build/bootstrap.log" >&2; exit 1 ;;
+        esac
+      fi
       sleep 5
     done
   fi

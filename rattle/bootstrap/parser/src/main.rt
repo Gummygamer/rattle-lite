@@ -1,0 +1,27 @@
+// SPDX-License-Identifier: Apache-2.0
+//! Parse declarations and the bodies of top-level functions from UTF-8 stdin.
+use std::io::Read;
+use syntax::{ItemKind, Scratch, parse_body_text, parse_file};
+
+#[unconfined]
+fn main() -> u8 {
+    let mut text = String::new();
+    if std::io::stdin().read_to_string(&mut text).is_err() {
+        return 2;
+    }
+    let file = parse_file(text.as_str());
+    if !file.errors().is_empty() {
+        return 1;
+    }
+    let mut scratch = Scratch::new();
+    for index in 0..file.items().len() {
+        let Some(item) = file.items().get(index) else { return 2; };
+        if let ItemKind::Function(function) = item.kind()
+            && let Some(body) = function.body()
+            && parse_body_text(body, &mut scratch).is_err()
+        {
+            return 1;
+        }
+    }
+    0
+}

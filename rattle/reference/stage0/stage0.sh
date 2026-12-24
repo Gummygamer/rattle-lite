@@ -99,7 +99,7 @@ if [[ -n ${DIRECT_CORE:-} ]]; then
 fi
 mkdir -p pieces
 while read -r name root _ || [ "$name" ]; do
-  if [[ $name == core && -n ${DIRECT_CORE:-} ]]; then continue; fi
+  if [[ ( $name == core && -n ${DIRECT_CORE:-} ) || ( -n ${PARSER_SLICE:-} && $name != app ) ]]; then continue; fi
   batch=100 size=0
   : > "Syntax${batch}_$name.list"
   pieces "$name" "$root" | while read -r piece module; do
@@ -126,9 +126,9 @@ effort="(record { search_depth = ${SEARCH_DEPTH:-DEFAULT_SEARCH_DEPTH};
 every='(λ _. no_item)' items="(no_items $limits $effort)" crates=()
 while read -r name root dependencies || [ "$name" ]; do
   echo "names: $name" >&2
-  if [[ $name == core && -n ${DIRECT_CORE:-} ]]; then
-    crates+=(Crate_core)
-    every="(then_named $every Crate_core)" items="(items_of $every Crate_core)"
+  if [[ ( $name == core && -n ${DIRECT_CORE:-} ) || ( -n ${PARSER_SLICE:-} && $name != app ) ]]; then
+    crates+=("Crate_$name")
+    every="(then_named $every Crate_$name)" items="(items_of $every Crate_$name)"
     continue
   fi
   syntax=$(ls Syntax???_"$name".list | sed 's/\.list$//') parts=
@@ -171,8 +171,15 @@ if [[ -e prefix-size || -n ${RATTLE_STAGE1_CRATE:-} ]]; then
   rm -f Ends
   wc -l < "$manifest" > prefix-size
 fi
-echo "batch_ends ${SOURCE_BYTES:-6000} Every" | evaluate Ends 'List ℕ' Every
-cuts=(0 $(grep -oE '[0-9]+' Ends))
+if [[ -n ${PARSER_SLICE:-} ]]; then
+  echo "Every.count" | evaluate AppEnd ℕ Every
+  first=$(head -c 200 Crate_app | sed -En '1s/^[^=]*= \[\]; count = ([0-9]+).*/\1/p')
+  [[ $first == "$(tail -1 slice | cut -d' ' -f2)" && $(cat AppEnd) -gt $first ]]
+  cuts=($(cut -d' ' -f1 slice) "$first" "$(cat AppEnd)")
+else
+  echo "batch_ends ${SOURCE_BYTES:-6000} Every" | evaluate Ends 'List ℕ' Every
+  cuts=(0 $(grep -oE '[0-9]+' Ends))
+fi
 echo "MIR: $((${#cuts[@]} - 1)) batches" >&2
 
 # A process pays for each module that it imports, so a batch gets only the crates below its own.
