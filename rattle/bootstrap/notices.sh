@@ -60,6 +60,8 @@ toolchain_crates() {
 copy_crate() {
   local manifest license files
   echo "$1 = { version = \"=$2\", default-features = false }" | depend_on
+  # Keep pinned releases resolvable even after a registry yank.
+  install -m 644 Cargo.lock "$work/fetch/Cargo.lock"
   manifest=$(cargo metadata --quiet --format-version 1 --filter-platform $musl --manifest-path "$scratch" |
     grep -o "[^\"]*/$1-$2/Cargo.toml")
 
