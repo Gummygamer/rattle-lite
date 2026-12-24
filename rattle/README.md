@@ -61,6 +61,13 @@ Bootstrapping the compiler takes four to six hours on 12 cores with 32 GiB of me
 
 This builds AnTT with Cargo, uses AnTT to build a first compiler, and then rebuilds the compiler with itself four times, checking that the last two builds match byte for byte. The result is in `build/rattle`. A healthy run can be silent for an hour, and it prints a harmless note that some functions aren't compiled. After editing the compiler or the logic, run `./bootstrap.sh build/rattle` to rebuild from your existing compiler in about 45 minutes.
 
+For a shorter edit cycle with a compatible compiler in `build/rattle`, run
+`bazel build //compiler/cli/rattle:rattle.incremental`. Run the result with
+`bazel-bin/compiler/cli/rattle/rattle.incremental --help`. Bazel reuses unchanged
+crate outputs across builds and leaves `build/rattle` in place. This development
+target links without proofs and skips the stage 4/5 comparison. Use the normal
+bootstrap and proof checks for those guarantees.
+
 ## Testing
 
 The tests run unverified programs, so we recommend running them in a sandbox. These take about 90 and 45 minutes on 12 cores, and you should allow 32 GiB of memory and 100 GB of disk.
