@@ -19,6 +19,8 @@ A crate is identified by its target's name alone, so two crates in one program c
 TODO(crate-ids): give each crate an id apart from its name.
 """
 
+load(":workers.bzl", "workers")
+
 load(":dev.bzl", "dev_script")
 load(":foreign.bzl", "FOREIGN_ATTRIBUTES", "ForeignInfo", "compile_shims", "foreign_info", "image_library", "link_image")
 load(":limits.bzl", "LIMIT_ATTRIBUTES", "limit_words")
@@ -50,7 +52,7 @@ _DEFAULT_FUEL = -1
 _LIBRARY_THREADS = 8
 
 def _run_step(ctx, step, extension, arguments, inputs, other_outputs = [], least_threads = 1):
-    threads = max(ctx.attr.threads, least_threads)
+    threads = workers(ctx, max(ctx.attr.threads, least_threads))
     output = ctx.actions.declare_file("%s.%s" % (ctx.label.name, extension))
 
     common = ctx.actions.args()

@@ -34,7 +34,7 @@ export imports=$here/imports
 source "$here/../../bootstrap/modules.sh"
 
 # The backend's proof comes first, so that a broken one doesn't wait for the front end.
-"$ANTT" check --step-limit 400000000000 --memory-limit 256GiB "$here/../../bootstrap/proof/src/Theorem.antt" > proof.log 2>&1 ||
+"$ANTT" check ${RATTLE_LITE_JOBS:+-j "$RATTLE_LITE_JOBS"} --step-limit 400000000000 --memory-limit 256GiB "$here/../../bootstrap/proof/src/Theorem.antt" > proof.log 2>&1 ||
   { cat proof.log >&2; exit 1; }
 
 # Writes "104 ∷ 105 ∷" as 'text "hi" ++', which antt checks and loads several times faster.
@@ -105,7 +105,7 @@ parse() {
   local sources
   sources=$(while read -r piece module; do echo "($(texts $module), $(bytes < "$piece")),"; done < "$1.list")
   echo "parse_pieces [ $sources ]" | step "$1" Parsed
-  "$ANTT" check --step-limit 400000000000 "src/$1.antt" > "$1.log" 2>&1 || { cat "$1.log" >&2; exit 255; }
+  "$ANTT" check ${RATTLE_LITE_JOBS:+-j "$RATTLE_LITE_JOBS"} --step-limit 400000000000 "src/$1.antt" > "$1.log" 2>&1 || { cat "$1.log" >&2; exit 255; }
 }
 export -f with_strings step bytes texts parse
 echo "syntax: $(ls Syntax*.list | wc -l) batches" >&2

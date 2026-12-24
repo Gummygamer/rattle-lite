@@ -9,6 +9,8 @@ private static that a public constant or static gets its value from. The other i
 changes which thread locals a function needs.
 """
 
+load(":workers.bzl", "workers")
+
 load(":checked.bzl", "CHECKED_ATTRIBUTES", "actions_for")
 load(":limits.bzl", "limit_words")
 load(":logic.bzl", "LogicInfo", unchecked_logic = "logic")
@@ -122,11 +124,12 @@ def _prover_action(ctx, step, logic, output, threads, arguments, inputs, other_o
     given = getattr(ctx.attr, "proof_megabytes", 0)
     if step == "theorem" or not is_large:
         megabytes = max(megabytes, given)
+    threads = workers(ctx, threads)
     reserved = {"cpu:%d" % min(threads, _MOST_PROCESSORS.get(step, threads)): "", "resources:memory:%d" % megabytes: ""}
     if step == "theorem" and is_large and not is_library(ctx) and not is_compilers:
-        common.add("--threads", _LARGE_THEOREM_THREADS)
+        common.add("--threads", workers(ctx, _LARGE_THEOREM_THREADS))
     else:
-        common.add("--threads", max(threads, _PROOF_THREADS))
+        common.add("--threads", workers(ctx, max(threads, _PROOF_THREADS)))
 
     common.add_all(axiom_words(ctx))
     common.add("--logic-hashes", logic.hashes)

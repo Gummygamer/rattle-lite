@@ -171,6 +171,13 @@ compile() {
   local crate job jobs=()
   for crate in $(crates "$3"); do
     echo "  $(name "$crate")"
+    if [[ ${RATTLE_LITE_JOBS:-} == 1 ]]; then
+      # Finish both interfaces before any dependent crate starts.
+      source_step "$1" "$2" "$crate" "${4:-object}"
+      source_step "$1" "$2" "$crate" interface
+      source_step "$1" "$2" "$crate" codegen-interface
+      continue
+    fi
     source_step "$1" "$2" "$crate" "${4:-object}" &
     jobs+=($!)
     source_step "$1" "$2" "$crate" interface &
@@ -190,10 +197,13 @@ compile_with_prover() {
 # optimize COMPILER FOLDER [-O3]. It compiles the whole compiler, by default as a dev build.
 optimize() {
   local crate job jobs=()
+  local workers
+  workers=$(nproc)
+  if [[ ${RATTLE_LITE_JOBS:-} == 1 ]]; then workers=1; fi
   compile "$1" "$2" compiler/cli/rattle bodies
 
   for crate in $(crates compiler/cli/rattle); do
-    [ ${#jobs[@]} -lt "$(nproc)" ] || { wait "${jobs[0]}"; jobs=("${jobs[@]:1}"); }
+    [ ${#jobs[@]} -lt "$workers" ] || { wait "${jobs[0]}"; jobs=("${jobs[@]:1}"); }
     optimize_crate "$1" "$2" "$crate" "${@:3}" &
     jobs+=($!)
   done
@@ -226,7 +236,7 @@ build_image() {
   cp build/stage2/{antt.shims,rattle.imports} $workspace
   env -i -C ../antt PATH="$PATH" HOME="$HOME" ${CARGO_HOME:+"CARGO_HOME=$CARGO_HOME"} ${RUSTUP_HOME:+"RUSTUP_HOME=$RUSTUP_HOME"} \
     RUSTFLAGS="$RUSTFLAGS" RUSTC_WRAPPER="$RUSTC_WRAPPER" \
-    cargo rustc --release --offline --target $musl --target-dir "$CARGO_TARGET_DIR" \
+    cargo rustc ${RATTLE_LITE_JOBS:+--jobs "$RATTLE_LITE_JOBS"} --release --offline --target $musl --target-dir "$CARGO_TARGET_DIR" \
     --manifest-path "$PWD/$workspace/Cargo.toml" --bin image -- -Lnative=. -Clink-arg=--build-id=sha1
   require_same_crates $workspace/Cargo.lock
 }

@@ -3,6 +3,8 @@
 
 """Libraries that are written in antt alone."""
 
+load(":workers.bzl", "workers")
+
 AnttLibraryInfo = provider(
     doc = "An antt library.",
     fields = {
@@ -22,8 +24,9 @@ def _library_impl(ctx):
     below = depset(transitive = [dep.checked for dep in deps])
 
     checked = ctx.actions.declare_directory(ctx.label.name + ".checked")
+    jobs = workers(ctx, ctx.attr.jobs)
     arguments = ctx.actions.args()
-    arguments.add_all([ctx.executable._antt, str(ctx.attr.jobs), folder, checked.path, ",".join(ctx.attr.axioms)])
+    arguments.add_all([ctx.executable._antt, str(jobs), folder, checked.path, ",".join(ctx.attr.axioms)])
     arguments.add_all(layout)
     arguments.add("--")
     arguments.add_all(below, expand_directories = False)
@@ -33,7 +36,7 @@ def _library_impl(ctx):
         inputs = depset(transitive = [sources, below]),
         tools = [ctx.executable._antt, ctx.file._lay_out],
         outputs = [checked],
-        execution_requirements = {"cpu:%d" % ctx.attr.jobs: ""},
+        execution_requirements = {"cpu:%d" % jobs: ""},
         use_default_shell_env = True,
         mnemonic = "AnttCheck",
         progress_message = "Checking the antt library %{label}",

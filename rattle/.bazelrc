@@ -8,3 +8,9 @@ build --keep_going
 test --test_output=errors
 test --test_timeout=600,1800,10800,10800
 try-import %workspace%/user.bazelrc
+
+build:lite --define=rattle_lite=1
+build:lite --jobs=1
+build:lite --local_resources=cpu=2
+build:lite --discard_analysis_cache
+build:lite --nokeep_state_after_build

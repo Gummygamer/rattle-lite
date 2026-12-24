@@ -1,5 +1,7 @@
 # Rattle
 
+See [Rattle Lite](rattle/README.md#rattle-lite) for this fork’s low-concurrency bootstrap and verified build profile.
+
 Research preview. Not maintained and not accepting contributions.
 
 > [!WARNING]

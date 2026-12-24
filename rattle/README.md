@@ -2,6 +2,36 @@
 
 This folder contains the Rattle language: its compiler, program logic, standard library and examples. If you are new to Rattle, build the compiler below and then read [the guide](docs/GUIDE.md).
 
+## Rattle Lite
+
+This fork adds an opt-in low-concurrency build for x86-64 Linux. With the
+[upstream prerequisites](#building-from-source) installed, run from this directory:
+
+```sh
+(cd ../antt && rustup target add x86_64-unknown-linux-musl)
+./bootstrap-lite.sh
+echo hello | bazel run --config=lite //tests/programs/cat
+bazel test --config=lite //compiler:proved //compiler:verdicts
+```
+
+The bootstrap uses one Cargo job, one stage-one checker job and one crate
+step at a time. The temporary AnTT executable uses the upstream fast rebuild
+settings (no fat LTO, 16 codegen units). The embedded prover keeps its
+original release profile. All five stages still run, including the initial
+backend proof check on a fresh build and the final byte comparison.
+
+The Bazel profile runs one action at a time, caps Rattle and AnTT worker
+requests at two, and releases analysis state between builds. Direct compiler
+invocations can use `build/rattle build --threads 2` with their normal inputs.
+Expect longer builds. A single proof or linker can still need substantial
+RAM. No lower memory minimum has been established.
+
+The profile leaves the proof rules, kernel, axioms, and verification limits
+unchanged. Bootstrap equality alone establishes no correctness theorem.
+See the [trust assumptions](docs/THREAT_MODEL.md). For upstream scheduling,
+use `./bootstrap.sh` and omit `--config=lite`. Both modes share build outputs,
+so run only one bootstrap at a time.
+
 ## How it works
 
 - **Contracts**: Functions declare `requires` and `ensures` contracts written in AnTT. The compiler turns each function into proof obligations, discharges the routine ones from the borrow checker, and leaves the rest to a tactic or [handwritten proof](docs/BY_HAND.md).

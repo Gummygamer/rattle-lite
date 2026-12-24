@@ -22,7 +22,7 @@ flock 9
 # A step with an axiom refuses its own file of a module that the logic has now.
 cmp -s {hashes} "$state/logic" || {{ rm -rf "$state/theorem.cache"; cat {hashes} > "$state/logic"; }}
 
-./{rattle} theorem --threads "$(nproc)" "$@" --untracked --output "$state/theorem" {common} {specs} {proofs} {root}
+./{rattle} theorem --threads "{threads}" "$@" --untracked --output "$state/theorem" {common} {specs} {proofs} {root}
 
 # A trial writes nothing, unless it ends before it begins.
 [ ! -e "$state/theorem" ] || exec echo "{name} has no tests to prove."
@@ -54,6 +54,7 @@ def dev_script(ctx, interfaces, codegen_interfaces):
 
     script = ctx.actions.declare_file(ctx.label.name)
     text = _SCRIPT.format(
+        threads = "2" if ctx.var.get("rattle_lite") == "1" else "$(nproc)",
         common = _quoted(common),
         hashes = _quoted([logic.hashes.short_path]),
         name = crate_name(ctx),
