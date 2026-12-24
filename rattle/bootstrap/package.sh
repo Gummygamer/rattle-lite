@@ -6,8 +6,8 @@ cd "$(dirname "$0")/../.."
 community=false
 if [[ ${1:-} == --community ]]; then
   community=true
-  name=rattle-lite-linux-x86_64-community
   source_rev=$(git rev-parse HEAD)
+  name=rattle-lite-linux-x86_64-community-${source_rev:0:9}
   compiler_rev=3237c1496bb7566637d2bacf51c67d8c984d4e56
 else
 name=rattle-lite-linux-x86_64-stage2
@@ -32,7 +32,15 @@ else
   [[ -x $compiler && $(git -C "$(realpath live-bootstrap)/.." rev-parse HEAD) == "$compiler_rev" ]]
   grep -q ' exit=0 peak_bytes=' live-bootstrap/result.txt
 fi
-git diff --quiet "$compiler_rev" "$source_rev" -- antt x86-model rattle/{compiler,library,logic}
+# Only the new manual development target may differ in the compiler tree.
+paths=(antt x86-model rattle/{compiler,library,logic})
+if $community; then
+  cli=rattle/compiler/cli/rattle/BUILD.bazel
+  # Pin the reviewed BUILD file, including the existing verdict target.
+  [[ $(git rev-parse "$source_rev:$cli") == 05b3edb7f8659a192944c46417dcf86052804f75 ]]
+  paths+=(":(exclude)$cli")
+fi
+git diff --quiet "$compiler_rev" "$source_rev" -- "${paths[@]}"
 test -s rattle/build/notices/README.md
 root=$work/$name
 mkdir -p "$root/bin"
@@ -76,6 +84,7 @@ compiler itself has no correctness theorem. See rattle/docs/THREAT_MODEL.md.
 DOC
 printf 'Rattle Lite source %s\nCompiler checkout %s\nStage 2\n' "$source_rev" "$compiler_rev" >"$root/VERSION"
 if $community; then
+  ln -s ../rattle/rattle-lite "$root/bin/rattle-lite"
   mkdir -p "$root/rattle/build/tools" "$root/notices/community"
   ln -s ../../../bin/bazel "$root/rattle/build/tools/bazel"
   install "$(rattle/rattle-lazy parse --prepare)" "$root/bin/rattle-parse"
@@ -84,6 +93,9 @@ if $community; then
   echo 'exec ./rattle-lazy bazel "$@"' >>"$root/bin/rattle-bazel"
   sed -i '/^This is a research preview/,$d' "$root/START-HERE.md"
   cat >>"$root/START-HERE.md" <<'END'
+Use ./bin/rattle-lite runtime prepare to locate the seed compiler.
+Use ./bin/rattle-lite developer build to build the editable compiler.
+See rattle/README.md for incremental checks. Release reproduction requires a Git checkout.
 Run ./bin/rattle-parse < file.rt for standalone syntax checking (exit 0 on success).
 This research preview uses the unofficial Kulikov2001 binary for 3237c14.
 Use only trusted input. See notices/community/README.md for provenance.
@@ -106,6 +118,10 @@ tar -xzf "$work/$archive" -C "$work/check"
   ./bin/rattle --help >"$work/extracted-help" 2>&1
   cmp "$work/help" "$work/extracted-help"
   test -x bin/rattle-bazel
+  if $community; then
+    test -x "$(./bin/rattle-lite runtime prepare)"
+    ./bin/rattle-lite runtime parse rattle/bootstrap/parser/src/main.rt
+  fi
 )
 (cd "$work" && sha256sum "$archive" >"$archive.sha256")
 if [[ $work == "$destination" ]]; then

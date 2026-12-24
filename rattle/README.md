@@ -4,6 +4,57 @@ This folder contains the Rattle language: its compiler, program logic, standard 
 
 ## Rattle Lite
 
+### Runtime and Developer modes
+
+Run from `rattle/`. Both modes use the executable in `build/rattle` as their
+seed and refuse to start a compiler bootstrap implicitly. Install it with
+`./bootstrap/install-community.sh` or supply your own compatible compiler.
+The distribution includes a seed, Bazel and a parser. Its launcher is
+`./bin/rattle-lite` from the extracted directory.
+
+```sh
+./rattle-lite runtime prepare
+./rattle-lite runtime parse bootstrap/parser/src/main.rt
+./rattle-lite runtime bazel build //tests/prover/claims/never_panics
+./rattle-lite runtime verify //tests/prover/claims/never_panics
+```
+
+Runtime forwards other arguments to the installed compiler. Use the Bazel
+wrapper for adaptive concurrency and Lite memory settings. Set
+`RATTLE_MAX_JOBS=1` to limit concurrent jobs. These settings are scheduling
+hints and cannot bound a single proof's memory consumption.
+
+```sh
+./rattle-lite developer code //compiler/syntax
+./rattle-lite developer trial //compiler/syntax:syntax
+./rattle-lite developer verify //compiler/syntax:syntax
+./rattle-lite developer build
+./rattle-lite developer run --help
+./rattle-lite developer check
+./rattle-lite developer release
+```
+
+Developer builds the edited compiler with its AnTT image at
+`bazel-bin/compiler/cli/rattle/rattle.lite`. The first build compiles the
+dependency graph. Subsequent builds reuse Bazel outputs for unchanged actions
+in the same checkout. Keep Bazel's output directory on persistent storage.
+Changing the seed, flags, worker count or shared interfaces can invalidate
+many actions. A seed that cannot read new syntax or logic may require an
+intermediate compiler or a fresh source bootstrap.
+
+* `code` builds a library's code and dependencies. `build` links an unproved
+  development compiler. `run` rebuilds it as needed and forwards arguments.
+* `trial` uses an incremental theorem cache for one crate and accepts
+  `--only PREFIX`. This is preliminary feedback. `verify` requests the
+  theorem output group for a selected target and its dependencies.
+* `check` runs the compiler proof and verdict suites using the installed seed.
+  Neither the seed nor the linked compiler executable has a correctness theorem.
+* `release` requires a clean Git checkout and source prerequisites. It builds
+  from AnTT in an isolated clone at `build/releases/<commit>/source/rattle`,
+  compares stages 4 and 5 and runs the suites with the resulting compiler.
+  Rerun after interruption to resume the same revision. It leaves the seed
+  untouched. Allow substantial time and disk space for each release revision.
+
 ### Prebuilt compiler
 
 On Linux x86-64 with AVX2, run these commands from this directory.
@@ -98,11 +149,6 @@ parser dependency graph and driver. This cold path can still take substantial
 time and RAM. The executable stays under `build/parser/`. Run
 `bootstrap/check-parser.sh` for the parser smoke tests.
 
-The monitored bootstrap on this machine stops at stage 2. Requests for
-`--dev` and `--full` can raise its target through the matching systemd user
-service. The parser runs separately and its memory is excluded from the
-service's peak. A plain full bootstrap still runs the final byte comparison.
-
 ### Stage 1 and proof-only requests
 
 ```sh
@@ -124,7 +170,8 @@ ones. Only the original worker assembles the shared compiler. Its memory
 monitor excludes the separate prefetch process. A saved crate is not a
 runnable compiler. Finishing stage 1 still needs the complete compiler graph.
 
-The experimental proof command requires that stage 1 executable. With a shared
+With an installed compiler, verification uses its prover directly.
+Without one, the experimental proof command requires a stage 1 executable. With a shared
 build it returns status 3 while waiting for that prerequisite. Locally it can
 build stage 1. It generates a reduced CLI from upstream proof steps and builds
 its dependency closure, saving each crate’s interface, codegen interface and

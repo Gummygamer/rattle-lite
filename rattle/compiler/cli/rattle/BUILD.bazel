@@ -1,7 +1,7 @@
 # Copyright 2026 Anthropic PBC
 # SPDX-License-Identifier: Apache-2.0
 
-load("//bazel:rules.bzl", "rattle_binary")
+load("//bazel:rules.bzl", "rattle_binary", "rattle_join")
 load("//compiler/cli:defs.bzl", "all_sources")
 load("//tests:defs.bzl", "verdict_test")
 
@@ -70,4 +70,15 @@ all_sources(
     name = "sources",
     crate = "rattle.crate",
     leaving_out = ["//compiler/cli"],
+)
+
+# Lite development build reuses the existing per-crate objects and AnTT image.
+# The original rattle target above still performs the conditional proof.
+
+rattle_join(
+    name = "rattle.lite",
+    crate = ":rattle.crate",
+    image = ":rattle_image",
+    tags = ["manual"],
+    threads = 8,
 )

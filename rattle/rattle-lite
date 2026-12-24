@@ -1,0 +1,61 @@
+#!/bin/bash
+# SPDX-License-Identifier: Apache-2.0
+set -euo pipefail
+root=$(cd "$(dirname "$(realpath "$0")")" && pwd)
+usage() {
+  cat <<'HELP'
+Usage: ./rattle-lite runtime prepare | parse FILE | verify LABEL | bazel COMMAND [ARGS...] | COMPILER_ARGS...
+       ./rattle-lite developer build | run [COMPILER_ARGS...] | code LABEL
+       ./rattle-lite developer trial //package:crate [--only PREFIX] | verify LABEL | check
+       ./rattle-lite developer release
+HELP
+}
+mode=${1:-}
+case "$mode" in
+  -h|--help|'') usage; exit 0 ;;
+  runtime|developer) shift ;;
+  *) usage >&2; exit 2 ;;
+esac
+cmd=${1:-}
+case "$cmd" in
+  -h|--help|'') usage; exit 0 ;;
+esac
+shift
+lazy=$root/rattle-lazy
+if [[ $mode == runtime && $cmd == parse ]]; then
+  if [[ -x $root/../bin/rattle-parse ]]; then
+    [[ $# == 1 ]] || { usage >&2; exit 2; }
+    exec "$root/../bin/rattle-parse" <"$1"
+  fi
+  exec "$lazy" parse "$@"
+fi
+if [[ $mode == developer && $cmd == release ]]; then
+  [[ $# == 0 ]] || { usage >&2; exit 2; }
+  exec "$root/bootstrap/release-lite.sh"
+fi
+if [[ ! -x $root/build/rattle ]]; then
+  echo 'Missing compiler. Run ./bootstrap/install-community.sh or install a compatible build/rattle.' >&2
+  exit 1
+fi
+if [[ $mode == runtime ]]; then
+  case "$cmd" in
+    prepare|bazel|verify) exec "$lazy" "$cmd" "$@" ;;
+    *) exec "$root/build/rattle" "$cmd" "$@" ;;
+  esac
+fi
+target=//compiler/cli/rattle:rattle.lite
+case "$cmd" in
+  build) [[ $# == 0 ]] && exec "$lazy" bazel build "$target" ;;
+  run) exec "$lazy" bazel run "$target" -- "$@" ;;
+  code) [[ $# == 1 && $1 == //* ]] && exec "$lazy" bazel build --output_groups=code "$1" ;;
+  trial)
+    if [[ $# -ge 1 && $1 =~ ^//[a-zA-Z0-9_./-]+:[a-zA-Z0-9_.-]+$ ]]; then
+      label=$1
+      shift
+      exec "$lazy" bazel run "$label.dev" -- "$@"
+    fi ;;
+  verify) exec "$lazy" verify "$@" ;;
+  check) [[ $# == 0 ]] && exec "$lazy" bazel test //compiler:proved //compiler:verdicts ;;
+esac
+usage >&2
+exit 2
